@@ -70,5 +70,5 @@ def test_domain_allowlist_is_exhaustive():
 
 def test_wait_scroll_done_allowed():
     for action_type in (ActionType.WAIT, ActionType.SCROLL, ActionType.DONE):
-        action = Action(action_type, x=500, y=500)
+        action = Action(action_type, x=500, y=500, scroll_amount=-3)
         assert POLICY.check(action).decision is Decision.ALLOW

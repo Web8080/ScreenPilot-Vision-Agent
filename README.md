@@ -8,7 +8,7 @@ Vision-powered computer-use agent that sees the screen, proposes one structured 
 ![Licence](https://img.shields.io/badge/licence-MIT-blue)
 ![Python](https://img.shields.io/badge/python-3.12%2B-blue)
 
-Status: prototype. The simulated desktop, safety policy and provider abstraction are implemented and tested. The see-think-act loop, approval gate, audit trail and real desktop adapter are roadmap items listed below. Nothing in this repository controls a real desktop yet.
+Status: prototype. The simulated desktop, safety policy, screen capture with downscale and redaction, structured action schema, brain, OpenRouter, Gemini and offline fake providers, coordinate mapping, and the PyAutoGUI adapter in dry-run mode are implemented and tested (90 tests). The see-think-act loop, approval gate UI and audit trail are roadmap items listed below. The real desktop adapter is mock tested and dry-run proven only, it has not run on a real machine yet.
 
 ## Problem and solution
 
@@ -20,7 +20,12 @@ The agent takes a plain English task, screenshots the screen, asks a vision mode
 
 - Deny-by-default safety policy: submit, send, delete, pay, purchase and install need human approval per action. Typing passwords, API keys or card numbers, terminal commands, and disabling security software are hard blocked.
 - Simulated desktop with fictional UK screens (mail, invoices in GBP, settings, notes) and ground-truth state, so task success is checked by state, not by the model claiming done.
-- Provider abstraction, one interface: OpenRouter with a pinned free vision model as default, Gemini AI Studio free tier as fallback, offline fake provider for tests and CI.
+- Provider abstraction, one interface: OpenRouter with a pinned free vision model as default, Gemini AI Studio free tier as fallback through the google-genai SDK, offline fake provider for tests and CI. A shared live call budget caps and paces every live provider together, failed calls included.
+- Brain with a fixed system instruction (screen content is data, not instructions), task, rendered history and screenshot, plus a response cache keyed by provider, model, screenshot hash, task and history so repeat runs do not spend free quota twice.
+- Strict structured action schema: click, type, scroll, wait, done, coordinates 0 to 1000, unknown fields and out-of-range values rejected, never guessed.
+- Screen capture with downscale to 1280 by 800 and optional redaction zones painted out before anything leaves the machine.
+- Coordinate mapping from normalized 0 to 1000 to the primary monitor's logical size, so display scaling does not break clicks.
+- PyAutoGUI adapter, dry run by default: live control needs an explicit live flag and `dry_run=False` in config, FAILSAFE on, PAUSE between actions, primary monitor only, and every action policy-checked inside the adapter so blocked actions cannot run and consequential actions need per-action approval.
 - Every cap and threshold in one config file: step cap 15, wall-clock cap, live call cap inside free quota, temperature 0.
 
 ## Quick start
@@ -33,7 +38,9 @@ python -m pytest
 python scripts/smoke_test.py
 ```
 
-The smoke test renders a synthetic simulated-desktop screenshot and runs the offline fake provider. It makes one live OpenRouter call only when a key is set, inside the configured call cap.
+The smoke test captures a synthetic simulated-desktop screenshot, runs it through the brain with the offline fake provider, and executes the proposed action on the dry-run adapter, which touches nothing. It makes one live OpenRouter call only when a key is set, inside the configured call cap.
+
+Optional extras: `pip install -e ".[desktop]"` for PyAutoGUI real desktop control, `pip install -e ".[gemini]"` for the Gemini provider SDK. Neither is needed for tests or the offline fake.
 
 To enable the live provider, copy `.env.example` to `.env` and add your own free key:
 
@@ -56,6 +63,10 @@ All caps and thresholds live in `src/screenpilot/config.py`.
 | `temperature` | 0.0 | Deterministic model replies where supported |
 | `dry_run` | True | No real desktop control without an explicit live flag |
 | `coordinate_scale` | 1000 | Model coordinates are normalized 0 to 1000 |
+| `screenshot_max_width` / `screenshot_max_height` | 1280 / 800 | Screenshots downscale to fit these bounds |
+| `redaction_zones` | empty | Screen zones painted out before sending, normalized coordinates |
+| `action_pause_seconds` | 0.5 | PyAutoGUI PAUSE between live actions |
+| `gemini_model` | `gemini-2.5-flash` | Gemini AI Studio free tier fallback model |
 | `openrouter_model` | `google/gemma-4-31b-it:free` | Pinned free vision model, verified against the live model list |
 | `OPENROUTER_API_KEY` | empty | Environment only |
 | `GEMINI_API_KEY` | empty | Environment only |
@@ -67,11 +78,13 @@ All caps and thresholds live in `src/screenpilot/config.py`.
 ```mermaid
 flowchart TB
     subgraph Client["Operator machine"]
-        CLI["Command line and approval prompt"]
+        CLI["Command line and approval prompt, roadmap"]
         LOOP["See-think-act loop, roadmap"]
+        CAPTURE["Capture, redact, downscale"]
+        BRAIN["Brain, system instruction, history, cache"]
         POLICY["Safety policy, deny by default"]
         SIM["Simulated desktop, fictional screens"]
-        ADAPTER["Real desktop adapter, roadmap, dry run first"]
+        ADAPTER["PyAutoGUI adapter, dry run default, primary monitor"]
     end
     subgraph Providers["Vision providers, HTTPS, synchronous"]
         OR["OpenRouter free vision model, default"]
@@ -79,9 +92,11 @@ flowchart TB
         FAKE["Offline fake provider, tests and CI"]
     end
     CLI --> LOOP
-    LOOP -->|"screenshot PNG"| OR
-    LOOP -->|"screenshot PNG"| GEM
-    LOOP -->|"screenshot PNG"| FAKE
+    LOOP --> CAPTURE
+    CAPTURE -->|"downscaled screenshot PNG"| BRAIN
+    BRAIN -->|"task, history, screenshot, HTTPS"| OR
+    BRAIN -->|"task, history, screenshot, HTTPS"| GEM
+    BRAIN -->|"task, history, screenshot"| FAKE
     OR -->|"one JSON action"| POLICY
     GEM -->|"one JSON action"| POLICY
     FAKE -->|"one JSON action"| POLICY
@@ -136,6 +151,38 @@ classDiagram
         +script list
         +calls int
     }
+    class Brain {
+        +provider VisionProvider
+        +cache_hits int
+        +decide(task, screenshot, history) ProviderReply
+    }
+    class HistoryEntry {
+        +action_summary str
+        +result str
+        +render() str
+    }
+    class LiveCallBudget {
+        +calls int
+        +remaining int
+        +reserve(provider) void
+    }
+    class Screenshot {
+        +png bytes
+        +width int
+        +height int
+        +sha256 str
+    }
+    class ScreenSize {
+        +width int
+        +height int
+        +contains(x, y) bool
+    }
+    class PyAutoGuiAdapter {
+        +dry_run bool
+        +screen_size ScreenSize
+        +capture() Screenshot
+        +execute(action, approved) ExecutionResult
+    }
     class SimulatedDesktop {
         +current str
         +click(x, y) Element
@@ -155,6 +202,14 @@ classDiagram
     VisionProvider <|.. OpenRouterProvider
     VisionProvider <|.. GeminiProvider
     VisionProvider <|.. FakeVisionProvider
+    Brain --> VisionProvider
+    Brain --> HistoryEntry
+    Brain --> Screenshot
+    OpenRouterProvider --> LiveCallBudget
+    GeminiProvider --> LiveCallBudget
+    PyAutoGuiAdapter --> SafetyPolicy
+    PyAutoGuiAdapter --> ScreenSize
+    PyAutoGuiAdapter --> Screenshot
     SafetyPolicy --> Config
     SafetyPolicy --> Action
     SafetyPolicy --> PolicyResult
@@ -162,7 +217,7 @@ classDiagram
     Screen --> Element
 ```
 
-Patterns actually used: protocol-based provider abstraction, frozen dataclass config as single source of truth, policy object separating decision from execution, deterministic simulation with ground-truth state.
+Patterns actually used: protocol-based provider abstraction, frozen dataclass config as single source of truth, policy object separating decision from execution, deterministic simulation with ground-truth state, adapter pattern over PyAutoGUI with an injectable backend, shared budget object for live call caps, response cache in the brain.
 
 Design decisions: pinned free model id over the random free router, for repeatable runs. Normalized 0 to 1000 coordinates so display scaling does not break clicks. Policy checked before execution, never after. Rejected: letting the model execute directly, storing screenshots by default, paid providers.
 
@@ -180,14 +235,15 @@ Model architecture: no model is trained here. A hosted vision model receives a s
 python -m pytest
 ```
 
-Tests cover policy decisions (allow, approval, hard block, allowlists), simulated desktop rendering and state transitions, provider availability and reply parsing, config caps, and documentation drift (this README must keep its System design diagrams and Honest limitations section). CI runs the suite on Python 3.12 and 3.13 and scans for committed secrets.
+90 tests cover policy decisions (allow, approval, hard block, allowlists), simulated desktop rendering and state transitions, action schema validation, capture downscale and redaction, coordinate mapping, brain system instruction, history and cache, OpenRouter and Gemini transports against mock clients (no live calls), shared live call budget cap and pacing, the PyAutoGUI adapter against a mock backend (dry run, live gating, failsafe and pause, approval and block enforcement, primary-monitor capture), config caps, and documentation drift (this README must keep its System design diagrams and Honest limitations section). CI runs the suite on Python 3.12 and 3.13 and scans for committed secrets.
 
 ## Honest limitations
 
 - The desktop is simulated. Screens are fictional, rendered in code, with a small fixed set of apps. Success on the simulated desktop does not prove success on a real desktop.
-- The see-think-act loop, approval gate UI, audit trail and real desktop adapter are not built yet. They are roadmap items, and no code here controls a real mouse or keyboard.
+- The see-think-act loop, approval gate UI and audit trail are not built yet. They are roadmap items.
+- The PyAutoGUI adapter is unit tested with a mock backend and proven in dry run only. It has not controlled a real mouse or keyboard, and real capture has not run on a real machine. Live mode needs both the adapter live flag and `dry_run=False`, and it should first be run on the target machine with a harmless task.
 - The live OpenRouter path is implemented but has not been run against the live API from this repository yet, because no key is configured in the build environment. Live results will be reported only from real runs, labelled live, separate from offline fake results.
-- The Gemini provider checks key availability only. Its transport is not wired yet and it raises a clear unavailable error.
+- The Gemini provider transport is wired through the google-genai SDK and tested against a mock client only. It has not been run against the live Gemini API, because no key is configured in the build environment.
 - The safety policy matches labels and text patterns. A consequential button with an unusual label can slip past the approval list, and a harmless label containing a blocked word can be refused. The allowlist and human approval are the backstops, not the word lists alone.
 - Free-tier providers may review or train on submitted images. Only synthetic screenshots are used for live testing here. Do not send real desktop screenshots to a free provider without accepting that.
 - Single monitor, single operator, step cap 15 by design. Long multi-app workflows are out of scope for v1.
@@ -195,9 +251,9 @@ Tests cover policy decisions (allow, approval, hard block, allowlists), simulate
 
 ## Roadmap
 
-Implemented: config with all caps in one file, deny-by-default safety policy, simulated desktop foundation with fictional UK screens, provider abstraction with OpenRouter, Gemini availability check and offline fake, tests and CI.
+Implemented: config with all caps in one file, deny-by-default safety policy, simulated desktop foundation with fictional UK screens, screen capture with downscale and redaction, strict structured action schema, brain with system instruction, history and response cache, OpenRouter, Gemini and offline fake providers behind one interface with a shared live call budget, coordinate mapping to logical screen size, PyAutoGUI adapter in dry-run mode with failsafe, pause and primary monitor only, tests and CI.
 
-Roadmap: screenshot capture and downscale, structured action schema hardening, brain with system instruction and history, coordinate mapping, PyAutoGUI adapter in dry-run mode with failsafe, see-think-act loop with approval gate and hash-linked audit trail, evaluation suite with adversarial injection screens, run trace report.
+Roadmap: see-think-act loop with approval gate and hash-linked audit trail, command line, simulated tasks end to end, evaluation suite with adversarial injection screens, live evaluation inside free quota on synthetic screenshots only, run trace report.
 
 Customer deployment design: per-machine install, operator approval console, audit retention policy, allowlist administration.
 

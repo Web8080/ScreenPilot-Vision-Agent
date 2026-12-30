@@ -40,9 +40,17 @@ class Config:
     temperature: float = 0.0
     request_timeout_seconds: float = 60.0
 
-    # Screenshot handling
+    # Screenshot handling: downscale to fit these bounds before sending
     screenshot_max_width: int = 1280
+    screenshot_max_height: int = 800
     coordinate_scale: int = 1000  # model coordinates are 0 to 1000
+    # Zones painted out before a screenshot leaves the machine, each
+    # (x, y, width, height) in normalized 0 to 1000 coordinates.
+    redaction_zones: tuple[tuple[int, int, int, int], ...] = field(default_factory=tuple)
+
+    # Dry-run mapping target when no real screen size is known yet
+    default_screen_width: int = 1920
+    default_screen_height: int = 1080
 
     # Safety defaults: dry run unless a live flag and approval say otherwise
     dry_run: bool = True
