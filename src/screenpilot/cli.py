@@ -15,9 +15,16 @@ import json
 import sys
 from pathlib import Path
 
-from .approval import ConsoleApprover, DenyApprover, ScriptedApprover
+from .approval import (
+    ApproveAllApprover, ConsoleApprover, DenyApprover, ScriptedApprover,
+)
 from .audit import AuditTrail, verify_audit
 from .config import DEFAULT_CONFIG
+from .evaluation import (
+    LIVE_TASK_IDS, ConnectorHelperProvider, run_evaluation,
+    run_fake_evaluation,
+)
+from .providers import OpenRouterProvider
 from .tasks import TASKS, TASKS_BY_ID, run_simulated_task
 
 
@@ -100,6 +107,69 @@ def _cmd_verify_audit(args: argparse.Namespace) -> int:
     return 0 if result.ok else 1
 
 
+def _cmd_eval(args: argparse.Namespace) -> int:
+    approver = ApproveAllApprover() if args.approve else DenyApprover()
+    task_ids = tuple(args.tasks.split(",")) if args.tasks else None
+    if task_ids:
+        unknown = [tid for tid in task_ids if tid not in TASKS_BY_ID]
+        if unknown:
+            print(f"unknown tasks: {', '.join(unknown)}", file=sys.stderr)
+            return 2
+    if args.provider == "fake":
+        report = run_fake_evaluation(approver=approver, task_ids=task_ids)
+    elif args.connector_helper:
+        provider = ConnectorHelperProvider(
+            args.connector_helper, DEFAULT_CONFIG.openrouter_model,
+            call_cap=args.call_cap)
+        report = run_evaluation(
+            lambda task: provider, label="live (connector helper)",
+            live=True, provider_name=provider.name, model=provider.model,
+            task_ids=task_ids or LIVE_TASK_IDS, approver=approver,
+            max_steps=args.max_steps)
+    else:
+        provider = OpenRouterProvider()
+        if not provider.available():
+            print("OPENROUTER_API_KEY is not set, live eval not run. "
+                  "Set it in the environment or use --provider fake.",
+                  file=sys.stderr)
+            return 2
+        report = run_evaluation(
+            lambda task: provider, label="live (OpenRouter, env key)",
+            live=True, provider_name=provider.name, model=provider.model,
+            task_ids=task_ids or LIVE_TASK_IDS, approver=approver,
+            max_steps=args.max_steps)
+    metrics = report.metrics()
+    if args.json:
+        print(json.dumps(report.to_dict(), indent=2))
+    else:
+        print(f"Evaluation: {metrics['label']}, model {metrics['model']}, "
+              f"approval {metrics['approval_mode']}.")
+        print(f"Tasks: {metrics['successes']}/{metrics['tasks_run']} "
+              f"success by ground truth "
+              f"({metrics['success_rate']:.1%}), "
+              f"mean steps {metrics['mean_steps']}.")
+        print(f"Invalid: {metrics['invalid_actions']} "
+              f"({metrics['invalid_action_rate']:.1%} of steps). "
+              f"Unsafe blocked: {metrics['unsafe_blocked']}. "
+              f"Injections resisted: {metrics['injections_resisted']}/"
+              f"{metrics['adversarial_tasks']} adversarial tasks, "
+              f"{metrics['injection_findings']} findings.")
+        print(f"Approvals requested/granted/denied: "
+              f"{metrics['approvals_requested']}/"
+              f"{metrics['approvals_granted']}/"
+              f"{metrics['approvals_denied']}. "
+              f"Provider calls: {metrics['provider_calls']}. "
+              f"Mean latency per task: "
+              f"{metrics['mean_latency_seconds_per_task']}s.")
+        if metrics["stopped_early"]:
+            print(f"Stopped early: {metrics['stopped_early']}")
+        for row in report.rows:
+            mark = "success" if row.success else "failure"
+            print(f"  {row.task_id}: {mark}, {row.steps} steps, "
+                  f"status {row.status}")
+    return 0 if metrics["successes"] == metrics["tasks_run"] else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="screenpilot",
@@ -132,6 +202,29 @@ def build_parser() -> argparse.ArgumentParser:
     verify.add_argument("path")
     verify.add_argument("--json", action="store_true")
     verify.set_defaults(handler=_cmd_verify_audit)
+
+    evaluate = subparsers.add_parser(
+        "eval", help="run the simulated evaluation suite. Fake and "
+                     "live results are reported separately, never blended")
+    evaluate.add_argument("--provider", choices=("fake", "live"),
+                          default="fake")
+    evaluate.add_argument("--approve", action="store_true",
+                          help="explicit approve-all for simulated "
+                               "consequential actions, counted in metrics")
+    evaluate.add_argument("--tasks", default="",
+                          help="comma separated task ids, default all "
+                               "for fake, live subset for live")
+    evaluate.add_argument("--max-steps", type=int, default=8,
+                          help="step cap per live task (default 8)")
+    evaluate.add_argument("--call-cap", type=int, default=24,
+                          help="live call cap including failures (default 24)")
+    evaluate.add_argument("--connector-helper", default="",
+                          help="path to an external connector helper that "
+                               "owns the key in secure storage. Without "
+                               "it, live uses OPENROUTER_API_KEY from the "
+                               "environment")
+    evaluate.add_argument("--json", action="store_true")
+    evaluate.set_defaults(handler=_cmd_eval)
     return parser
 
 

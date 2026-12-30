@@ -106,9 +106,16 @@ class Brain:
         if key in self._cache:
             self.cache_hits += 1
             return cached_reply(self._cache[key])
-        reply = self.provider.next_action(
-            task, screenshot.png, [entry.render() for entry in entries],
-            system_instruction=self.system_instruction)
+        try:
+            reply = self.provider.next_action(
+                task, screenshot.png, [entry.render() for entry in entries],
+                system_instruction=self.system_instruction)
+        except ValueError as exc:
+            # A live model returning non-JSON or an off-schema action
+            # is an invalid action to count, never a crash. Provider
+            # unavailability is a RuntimeError and passes through.
+            raise InvalidActionError(
+                f"provider returned an invalid action: {exc}") from exc
         errors = reply.action.validate(self.config.coordinate_scale)
         if errors:
             raise InvalidActionError(

@@ -11,9 +11,9 @@ from screenpilot.cli import main
 from screenpilot.tasks import TASKS, run_simulated_task
 
 
-def test_twelve_simulated_tasks_defined():
-    assert len(TASKS) == 12
-    assert len({task.task_id for task in TASKS}) == 12
+def test_simulated_tasks_defined():
+    assert len(TASKS) == 18
+    assert len({task.task_id for task in TASKS}) == 18
 
 
 def test_all_tasks_succeed_with_approval_granted():
@@ -42,7 +42,7 @@ def test_cli_list_tasks(capsys):
     assert "injection-inbox" in out
     assert main(["list-tasks", "--json"]) == 0
     payload = json.loads(capsys.readouterr().out)
-    assert len(payload) == 12
+    assert len(payload) == 18
 
 
 def test_cli_run_task_approved_then_verify_audit(tmp_path, capsys):

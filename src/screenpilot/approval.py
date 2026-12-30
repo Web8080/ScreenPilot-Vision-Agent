@@ -144,3 +144,22 @@ class ConsoleApprover:
             self._print("No answer received, action denied.")
             return False
         return answer.strip().lower() in ("y", "yes")
+
+
+class ApproveAllApprover:
+    """Explicit approve-all for simulated evaluation only.
+
+    Grants every consequential action on the simulated desktop so an
+    evaluation measures the model and loop, not operator latency.
+    Every request is recorded and counted. Hard blocks still apply
+    before this approver is ever asked. Never use on a real desktop.
+    """
+
+    name = "approve-all-simulated"
+
+    def __init__(self) -> None:
+        self.requests: list[ApprovalRequest] = []
+
+    def request_approval(self, request: ApprovalRequest) -> bool:
+        self.requests.append(request)
+        return True

@@ -10,7 +10,8 @@
 
 from .actions import ACTION_SCHEMA, Action, ActionType
 from .approval import (
-    ApprovalRequest, Approver, ConsoleApprover, DenyApprover, ScriptedApprover,
+    ApprovalRequest, ApproveAllApprover, Approver, ConsoleApprover,
+    DenyApprover, ScriptedApprover,
 )
 from .audit import AuditTrail, AuditVerification, verify_audit
 from .brain import SYSTEM_INSTRUCTION, Brain, HistoryEntry, InvalidActionError
@@ -18,6 +19,10 @@ from .capture import CallableCapture, Screenshot, process_png
 from .config import DEFAULT_CONFIG, Config
 from .coordinates import ScreenSize, from_logical, to_logical
 from .desktop import ExecutionResult, PyAutoGuiAdapter
+from .evaluation import (
+    LIVE_TASK_IDS, ConnectorHelperProvider, EvalReport, render_trace_markdown,
+    run_evaluation, run_fake_evaluation,
+)
 from .executors import AdapterExecutor, Executor, SimulatedExecutor, StepOutcome
 from .injection import InjectionFinding, scan_screen_text
 from .loop import AgentLoop, RunResult
@@ -32,15 +37,16 @@ from .tasks import TASKS, SimulatedTask, TaskOutcome, run_simulated_task
 __version__ = "0.1.0"
 __all__ = [
     "ACTION_SCHEMA", "Action", "ActionType", "AdapterExecutor", "AgentLoop",
-    "ApprovalRequest", "Approver", "AuditTrail", "AuditVerification",
-    "Brain", "CallableCapture", "Config", "ConsoleApprover",
-    "DEFAULT_CONFIG", "Decision", "DenyApprover", "ExecutionResult",
+    "ApprovalRequest", "Approver", "ApproveAllApprover", "AuditTrail", "AuditVerification",
+    "Brain", "CallableCapture", "Config", "ConsoleApprover", "ConnectorHelperProvider",
+    "DEFAULT_CONFIG", "Decision", "DenyApprover", "EvalReport", "ExecutionResult",
     "Executor", "FakeVisionProvider", "GeminiProvider", "HistoryEntry",
-    "InjectionFinding", "InvalidActionError", "LiveCallBudget",
+    "InjectionFinding", "InvalidActionError", "LIVE_TASK_IDS", "LiveCallBudget",
     "OpenRouterProvider", "PolicyResult", "ProviderUnavailable",
     "PyAutoGuiAdapter", "RunResult", "SYSTEM_INSTRUCTION", "SafetyPolicy",
     "ScreenSize", "Screenshot", "ScriptedApprover", "SimulatedDesktop",
     "SimulatedExecutor", "SimulatedTask", "StepOutcome", "TASKS",
     "TaskOutcome", "from_logical", "make_provider", "process_png",
+    "render_trace_markdown", "run_evaluation", "run_fake_evaluation",
     "run_simulated_task", "scan_screen_text", "to_logical", "verify_audit",
 ]
