@@ -16,7 +16,18 @@ def test_system_design_diagrams_present():
     assert "## System design" in README
     assert "High-Level Design" in README
     assert "Low-Level Design" in README
-    assert README.count("```mermaid") >= 2
+    assert README.count("```mermaid") >= 3
+    assert "flowchart" in README
+    assert "classDiagram" in README
+    assert "erDiagram" in README
+
+
+def test_audit_dbml_and_screenshot_present():
+    root = Path(__file__).resolve().parent.parent
+    assert (root / "docs" / "audit-schema.dbml").exists()
+    assert "docs/audit-schema.dbml" in README
+    assert "docs/trace-screenshot.png" in README
+    assert (root / "docs" / "trace-screenshot.png").exists()
 
 
 def test_no_em_dashes():

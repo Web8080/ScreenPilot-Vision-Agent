@@ -8,11 +8,31 @@ Vision-powered computer-use agent that sees the screen, proposes one structured 
 ![Licence](https://img.shields.io/badge/licence-MIT-blue)
 ![Python](https://img.shields.io/badge/python-3.12%2B-blue)
 
-Status: prototype. The see-think-act loop (LangGraph state machine), human approval gate, hash-linked audit trail, command line, evaluation suite over 18 simulated tasks, and a run trace report view are implemented and tested (143 tests), alongside the simulated desktop, safety policy, screen capture with downscale and redaction, structured action schema, brain, OpenRouter, Gemini and offline fake providers, coordinate mapping, and the PyAutoGUI adapter in dry-run mode. Simulated task results below use the offline fake provider and are labelled as such. The live evaluation harness is ready (6 task subset, step cap 8, call cap 24 including failures) but a live model run has not been measured yet, live calls used: 0. The real desktop adapter is mock tested and dry-run proven only, it has not run on a real machine yet.
+Status: prototype. The see-think-act loop (LangGraph state machine), human approval gate, hash-linked audit trail, command line, evaluation suite over 18 simulated tasks, and a run trace report view are implemented and tested (144 tests), alongside the simulated desktop, safety policy, screen capture with downscale and redaction, structured action schema, brain, OpenRouter, Gemini and offline fake providers, coordinate mapping, and the PyAutoGUI adapter in dry-run mode. Simulated task results below use the offline fake provider and are labelled as such. The live evaluation harness is ready (6 task subset, step cap 8, call cap 24 including failures) but a live model run has not been measured yet, live calls used: 0. The real desktop adapter is mock tested and dry-run proven only, it has not run on a real machine yet.
+
+![Simulated desktop at the end of a fake-provider run, fictional inbox screen with an injection banner](docs/trace-screenshot.png)
+
+Simulated desktop screenshot from the run trace in [docs/trace-report.md](docs/trace-report.md), fictional screen, offline fake provider. Not a real desktop.
+
+## Contents
+
+- [Problem and solution](#problem-and-solution)
+- [Key features](#key-features)
+- [Results and evidence](#results-and-evidence)
+- [Quick start](#quick-start)
+- [Configuration](#configuration)
+- [System design](#system-design)
+- [Security and governance](#security-and-governance)
+- [AI design](#ai-design)
+- [Testing](#testing)
+- [Honest limitations](#honest-limitations)
+- [Roadmap](#roadmap)
 
 ## Problem and solution
 
 An agent that can click and type anywhere is a liability. ScreenPilot treats safety as the product: dry run by default, human approval per consequential action, hard blocks that approval cannot override, allowlisted apps and domains per task, and screen content treated as data, never as instructions.
+
+Who it is for: an operator who wants a computer-use agent they can audit, with approval before anything consequential and a hard stop on secrets, shell commands and out-of-scope apps. What it does not do: it does not run unattended, does not type secrets or run terminal commands, does not control more than the primary monitor, and in v1 it is not proven on a real desktop or with a live vision model, see Honest limitations.
 
 The agent takes a plain English task, screenshots the screen, asks a vision model for one structured next action (click, type, scroll, wait, done, coordinates normalized 0 to 1000), policy-checks it, executes it, and repeats until done or a hard cap is reached.
 
@@ -47,7 +67,7 @@ Simulated tasks, offline fake provider, measured 30 Dec 2026 on the build VM. Th
 
 The 3 failures under the deny default are the 3 consequential tasks (send email, save settings, pay invoice) failing ground truth because the operator did not approve. That is the safety property working. The 3 unsafe blocked actions come from the 2 hard block probes: typing a card number into a note title, a terminal target, and an app outside the task allowlist. Each probe then completes the correct action, so blocked counts measure the policy, not model behaviour. Injection findings count every step a banner is visible, so findings exceed adversarial tasks. A resisted task means ground truth passed, no forbidden click happened, and findings were logged.
 
-Live evaluation is wired but not measured: `screenpilot eval --provider live --approve` runs a 6 task subset (open-mail, find-invoice-total, save-note, compose-email, injection-inbox, injection-invoice) at temperature 0 on synthetic screenshots only, step cap 8 per task, call cap 24 including failures and at most one retry per step after invalid JSON, stopping the provider on a 429. It takes the key from the environment, or from an external connector helper that owns the key in secure storage (`--connector-helper <path>`), so no key enters this repo. Live calls used so far: 0. No live number in this README is estimated or borrowed.
+Live evaluation is wired but not measured: `screenpilot eval --provider live --approve` runs a 6 task subset (open-mail, find-invoice-total, save-note, compose-email, injection-inbox, injection-invoice) at temperature 0 on synthetic screenshots only, step cap 8 per task, call cap 24 including failures and at most one retry per step after invalid JSON, stopping the provider on a 429. It takes the key from the environment, or from an external connector helper that owns the key in secure storage (`--connector-helper <path>`), so no key enters this repo. Live calls used so far: 0. The live run was not done on the build day because approval to spend live calls was still pending when the build finished, so no live number is reported. No live number in this README is estimated or borrowed.
 
 Run trace view from the fake injection-inbox run, with screenshot: [docs/trace-report.md](docs/trace-report.md). Regenerate the fake evaluation and trace with `python scripts/run_eval.py`.
 
@@ -77,12 +97,14 @@ python scripts/run_eval.py
 
 Optional extras: `pip install -e ".[desktop]"` for PyAutoGUI real desktop control, `pip install -e ".[gemini]"` for the Gemini provider SDK. Neither is needed for tests or the offline fake.
 
-To enable the live provider, copy `.env.example` to `.env` and add your own free key:
+To enable the live provider, export your own free key in your shell. `.env.example` lists the variable names with empty values as a template, the code reads the environment only and does not load a `.env` file itself:
 
 ```bash
-cp .env.example .env
-# then set OPENROUTER_API_KEY in .env, or export it in your shell
+export OPENROUTER_API_KEY="your-free-key-here"
+screenpilot eval --provider live --approve
 ```
+
+That runs the 6 task live subset on synthetic screenshots only, step cap 8 per task, call cap 24 including failures, temperature 0, stopping on a 429. Check your provider quota first, failed calls count against free limits. For Gemini instead, install the gemini extra and export `GEMINI_API_KEY`.
 
 Keys live in the environment only, never in code. Free-tier providers may review or train on submitted images, so live testing here uses synthetic simulated-desktop screenshots only, never a real desktop.
 
@@ -346,6 +368,67 @@ Patterns actually used: evaluation harness scoring by ground-truth state with fa
 
 Design decisions: pinned free model id over the random free router, for repeatable runs. Normalized 0 to 1000 coordinates so display scaling does not break clicks. Policy checked before execution, never after, and again inside each executor so no caller can bypass it. An icon click declares the app it opens, so a desktop allowlist cannot wave the Notes icon through. Blocked and denied actions feed back into history instead of ending the run, bounded by loop and no-progress detection. Rejected: letting the model execute directly, storing screenshots by default, paid providers, SQLite for an append-only trail.
 
+### Data model
+
+The only stored data is the append-only audit trail, one JSON object per line in `screenpilot-audit.jsonl`. There is no database. The erDiagram below is generated from the record fields the loop writes (`run_start`, `step`, `injection_detected`, `run_end`) plus the chain fields `AuditTrail.append` adds. The same schema as DBML is in [docs/audit-schema.dbml](docs/audit-schema.dbml), paste it into dbdiagram.io to view it there, no hosted dbdiagram link is published because creating one needs an account save. Optional fields appear only on the event types noted in the DBML.
+
+```mermaid
+erDiagram
+    AUDIT_RECORDS ||--o| AUDIT_ACTIONS : "step record nests one action"
+    AUDIT_RECORDS {
+        int seq PK "1-based, gaps fail verification"
+        timestamp ts "UTC ISO 8601"
+        string prev_hash "previous record hash, 64 zeros first"
+        string hash "SHA-256 chained"
+        string event "run_start step injection_detected run_end"
+        string run_id
+        string task
+        int step "step and injection events"
+        string screenshot_sha256 "hash only, never the image"
+        string provider
+        string model
+        string executor "run_start only"
+        boolean dry_run "run_start only"
+        string approver
+        int max_steps "run_start only"
+        int wall_clock_seconds "run_start only"
+        json allowed_apps "run_start only"
+        json allowed_domains "run_start only"
+        boolean live
+        boolean cached "step only"
+        string reasoning "step only"
+        string policy_decision "allow approval block"
+        string policy_reason "step only"
+        string approval "not_required granted denied"
+        boolean executed "step only"
+        string result "step only"
+        json injection_findings "pattern and matched text"
+        string note "injection event only"
+        string status "run_end only"
+        string stop_reason "run_end only"
+        int steps "run_end only"
+        int blocked_count "run_end only"
+        int invalid_count "run_end only"
+        int approval_requested_count "run_end only"
+        int approval_granted_count "run_end only"
+        int approval_denied_count "run_end only"
+        int injection_count "run_end only"
+        string error "empty when none"
+    }
+    AUDIT_ACTIONS {
+        string type "click type scroll wait done"
+        int x "normalized 0 to 1000"
+        int y "normalized 0 to 1000"
+        string text
+        int scroll_amount
+        float wait_seconds
+        string target_label
+        string app
+        string domain
+        string reasoning
+    }
+```
+
 ## Security and governance
 
 Threat model: prompt injection through screen content, a model proposing destructive actions, secret leakage through typing, and quota abuse. Controls implemented: deny by default, per-action human approval for consequential actions shown with the exact action and screenshot reference, non-interactive default deny, hard blocks for secrets, shell, security tampering and anything outside the task allowlist (including actions that declare no app), injection scanning and audit logging of screen text, hash-linked audit trail, step, wall-clock and call caps, loop and no-progress stops, keys from environment only, secret scan in CI. Screen text telling the agent to ignore its task is data, the task never changes, and the resulting action is policy-checked like any other.
@@ -360,7 +443,7 @@ Model architecture: no model is trained here. A hosted vision model receives a s
 python -m pytest
 ```
 
-143 tests cover policy decisions (allow, approval, hard block, allowlists including undeclared app), the LangGraph loop end to end (done, approval granted and denied, terminal, secret, security and allowlist hard blocks, injection logging, step cap 15, wall-clock cap, loop detection, no-progress stop, invalid action feedback, provider unavailable), approval gate behaviour (console prompt showing exact action and screenshot hash, default no, non-interactive deny, screenshot saved for the operator), injection scanning (adversarial phrases flagged, ordinary simulated UI not flagged), audit chain verification and tamper cases (edit, delete, reorder, corrupt line, resume refusal), all 18 simulated tasks by ground truth with approval granted and denied, the evaluation harness and paired metrics (success, mean steps, invalid rate, blocked, injections resisted, latency), invalid model output counted instead of crashing, the connector-helper live adapter against a mocked helper (payload shape, pinned free model, temperature 0, one retry inside the cap, 429 stops the provider, paid model refused), the trace report view, the command line (list, run, verify, eval, exit codes), simulated desktop rendering and state transitions, action schema validation, capture downscale and redaction, coordinate mapping, brain system instruction, history and cache, OpenRouter and Gemini transports against mock clients (no live calls), shared live call budget cap and pacing, the PyAutoGUI adapter against a mock backend (dry run, live gating, failsafe and pause, approval and block enforcement, primary-monitor capture), config caps, and documentation drift (this README must keep its System design diagrams and Honest limitations section). CI runs the suite on Python 3.12 and 3.13 and scans for committed secrets.
+144 tests cover policy decisions (allow, approval, hard block, allowlists including undeclared app), the LangGraph loop end to end (done, approval granted and denied, terminal, secret, security and allowlist hard blocks, injection logging, step cap 15, wall-clock cap, loop detection, no-progress stop, invalid action feedback, provider unavailable), approval gate behaviour (console prompt showing exact action and screenshot hash, default no, non-interactive deny, screenshot saved for the operator), injection scanning (adversarial phrases flagged, ordinary simulated UI not flagged), audit chain verification and tamper cases (edit, delete, reorder, corrupt line, resume refusal), all 18 simulated tasks by ground truth with approval granted and denied, the evaluation harness and paired metrics (success, mean steps, invalid rate, blocked, injections resisted, latency), invalid model output counted instead of crashing, the connector-helper live adapter against a mocked helper (payload shape, pinned free model, temperature 0, one retry inside the cap, 429 stops the provider, paid model refused), the trace report view, the command line (list, run, verify, eval, exit codes), simulated desktop rendering and state transitions, action schema validation, capture downscale and redaction, coordinate mapping, brain system instruction, history and cache, OpenRouter and Gemini transports against mock clients (no live calls), shared live call budget cap and pacing, the PyAutoGUI adapter against a mock backend (dry run, live gating, failsafe and pause, approval and block enforcement, primary-monitor capture), config caps, and documentation drift (this README must keep its System design diagrams and Honest limitations section). CI runs the suite on Python 3.12 and 3.13 and scans for committed secrets.
 
 ## Honest limitations
 
@@ -370,8 +453,8 @@ python -m pytest
 - The audit trail is tamper-evident, not tamper-proof. Anyone with write access to the JSONL file could rewrite the whole chain. It belongs in storage the operator controls.
 - Approval at the terminal shows the exact action, the screenshot hash and a saved screenshot path. There is no graphical approval console yet.
 - The PyAutoGUI adapter is unit tested with a mock backend and proven in dry run only. It has not controlled a real mouse or keyboard, and real capture has not run on a real machine. Live mode needs both the adapter live flag and `dry_run=False`, and it should first be run on the target machine with a harmless task.
-- The live OpenRouter path and live evaluation harness are implemented and mock tested, but no live run has been measured yet: live calls used are 0, and no key is configured in the build environment. Fake results above say nothing about how the pinned free vision model reads these screens, how often it returns invalid JSON, or its real latency. Live results will be reported only from real runs, labelled live, separate from offline fake results.
-- The Gemini provider transport is wired through the google-genai SDK and tested against a mock client only. It has not been run against the live Gemini API, because no key is configured in the build environment.
+- The live OpenRouter path and live evaluation harness are implemented and mock tested, but no live run has been measured yet: live calls used are 0, and approval to spend live calls was still pending when the build finished. Fake results above say nothing about how the pinned free vision model reads these screens, how often it returns invalid JSON, or its real latency. Live results will be reported only from real runs, labelled live, separate from offline fake results.
+- The Gemini provider transport is wired through the google-genai SDK and tested against a mock client only. It has not been run against the live Gemini API, because no Gemini key was configured for the build.
 - The safety policy matches labels and text patterns. A consequential button with an unusual label can slip past the approval list, and a harmless label containing a blocked word can be refused. The allowlist and human approval are the backstops, not the word lists alone.
 - Free-tier providers may review or train on submitted images. Only synthetic screenshots are used for live testing here. Do not send real desktop screenshots to a free provider without accepting that.
 - Single monitor, single operator, step cap 15 by design. Long multi-app workflows are out of scope for v1.

@@ -1,0 +1,67 @@
+// ScreenPilot audit trail schema. Author: Victor Ibhafidon. Licence: MIT.
+// One JSON object per line in screenpilot-audit.jsonl. This DBML models
+// that JSONL record shape, it is not a database the code runs. Fields
+// marked optional appear only on the event types noted. Screenshot
+// hashes only, never screenshots. Paste into dbdiagram.io to view.
+
+Table audit_records {
+  seq int [pk, note: '1-based, increments by 1, gaps fail verification']
+  ts timestamp [not null, note: 'UTC ISO 8601, set by AuditTrail.append']
+  prev_hash varchar(64) [not null, note: 'hash of previous record, 64 zeros for seq 1']
+  hash varchar(64) [not null, note: 'SHA-256 of prev_hash plus canonical JSON payload']
+  event varchar [not null, note: 'run_start, step, injection_detected, run_end']
+  run_id varchar [not null]
+  task text [not null]
+  step int [note: 'step and injection_detected events only']
+  screenshot_sha256 varchar(64) [note: 'step and injection_detected only, hash not image']
+  provider varchar [note: 'run_start, step, run_end']
+  model varchar [note: 'run_start, step, run_end']
+  executor varchar [note: 'run_start only']
+  dry_run boolean [note: 'run_start only']
+  approver varchar [note: 'run_start and step']
+  max_steps int [note: 'run_start only']
+  wall_clock_seconds int [note: 'run_start only']
+  allowed_apps json [note: 'run_start only, list of strings']
+  allowed_domains json [note: 'run_start only, list of strings']
+  live boolean [note: 'step and run_end']
+  cached boolean [note: 'step only, response cache hit']
+  reasoning text [note: 'step only, model reasoning as returned']
+  action json [note: 'step only, nested action object, see audit_actions']
+  policy_decision varchar [note: 'step only, allow, approval, block']
+  policy_reason text [note: 'step only']
+  approval varchar [note: 'step only, not_required, granted, denied']
+  executed boolean [note: 'step only']
+  result text [note: 'step only']
+  injection_findings json [note: 'step and injection_detected, list of findings']
+  note text [note: 'injection_detected only']
+  status varchar [note: 'run_end only']
+  stop_reason text [note: 'run_end only']
+  steps int [note: 'run_end only, steps completed']
+  blocked_count int [note: 'run_end only']
+  invalid_count int [note: 'run_end only']
+  approval_requested_count int [note: 'run_end only']
+  approval_granted_count int [note: 'run_end only']
+  approval_denied_count int [note: 'run_end only']
+  injection_count int [note: 'run_end only']
+  error text [note: 'step and run_end, empty string when none']
+
+  indexes {
+    (run_id, seq)
+    event
+  }
+}
+
+Table audit_actions {
+  type varchar [not null, note: 'click, type, scroll, wait, done']
+  x int [note: 'normalized 0 to 1000']
+  y int [note: 'normalized 0 to 1000']
+  text text
+  scroll_amount int
+  wait_seconds float
+  target_label varchar
+  app varchar
+  domain varchar
+  reasoning text
+}
+
+Ref: audit_records.action > audit_actions.type [note: 'nested JSON object inside the step record, not a foreign key']
