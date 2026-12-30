@@ -58,6 +58,9 @@ class Config:
     allowed_apps: tuple[str, ...] = field(default_factory=tuple)
     allowed_domains: tuple[str, ...] = field(default_factory=tuple)
 
+    # Audit trail file, hash-linked JSONL. Screenshot hashes only.
+    audit_path: str = "screenpilot-audit.jsonl"
+
     # Providers
     provider: str = "openrouter"
     openrouter_model: str = OPENROUTER_MODEL

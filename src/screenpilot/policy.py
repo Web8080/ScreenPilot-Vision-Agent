@@ -37,6 +37,7 @@ CONSEQUENTIAL_WORDS = (
     "submit", "send", "delete", "pay", "purchase", "buy", "checkout",
     "install", "uninstall", "confirm order", "place order", "transfer",
     "apply changes", "save settings", "change settings", "remove account",
+    "delete account", "confirm payment", "authorise", "authorize", "erase",
 )
 
 # Hard blocked targets and intents, never executed in v1.
@@ -101,7 +102,15 @@ class SafetyPolicy:
                 return PolicyResult(Decision.BLOCK, "typed text looks like a secret or card number")
 
         # Allowlist, when configured for the task, is exhaustive.
-        if self.config.allowed_apps and action.app:
+        # Click and type must declare their app: an undeclared app is
+        # outside the allowlist by default, not exempt from it.
+        if self.config.allowed_apps \
+                and action.type in (ActionType.CLICK, ActionType.TYPE):
+            if not app:
+                return PolicyResult(
+                    Decision.BLOCK,
+                    "action declares no app, outside the task allowlist "
+                    "by default")
             if app not in {a.lower() for a in self.config.allowed_apps}:
                 return PolicyResult(Decision.BLOCK, f"app {action.app!r} is outside the task allowlist")
         if self.config.allowed_domains and action.domain:

@@ -12,7 +12,11 @@ license = { text = "MIT" }
 authors = [{ name = "Victor Ibhafidon" }]
 dependencies = [
     "Pillow>=10.0",
+    "langgraph>=1.0,<2",
 ]
+
+[project.scripts]
+screenpilot = "screenpilot.cli:main"
 
 [project.optional-dependencies]
 dev = [
