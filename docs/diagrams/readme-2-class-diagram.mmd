@@ -1,0 +1,177 @@
+classDiagram
+    class Config {
+        +max_steps int
+        +live_call_cap int
+        +dry_run bool
+        +api_key(provider) str
+    }
+    class Action {
+        +type ActionType
+        +x int
+        +y int
+        +text str
+        +target_label str
+        +validate(scale) list
+    }
+    class SafetyPolicy {
+        +config Config
+        +check(action) PolicyResult
+    }
+    class PolicyResult {
+        +decision Decision
+        +reason str
+    }
+    class VisionProvider {
+        <<protocol>>
+        +next_action(task, screenshot, history) ProviderReply
+    }
+    class OpenRouterProvider {
+        +model str
+        +calls int
+        +available() bool
+        +build_request(task, screenshot, history) dict
+    }
+    class GeminiProvider {
+        +model str
+        +available() bool
+    }
+    class FakeVisionProvider {
+        +script list
+        +calls int
+    }
+    class Brain {
+        +provider VisionProvider
+        +cache_hits int
+        +decide(task, screenshot, history) ProviderReply
+    }
+    class HistoryEntry {
+        +action_summary str
+        +result str
+        +render() str
+    }
+    class LiveCallBudget {
+        +calls int
+        +remaining int
+        +reserve(provider) void
+    }
+    class Screenshot {
+        +png bytes
+        +width int
+        +height int
+        +sha256 str
+    }
+    class ScreenSize {
+        +width int
+        +height int
+        +contains(x, y) bool
+    }
+    class PyAutoGuiAdapter {
+        +dry_run bool
+        +screen_size ScreenSize
+        +capture() Screenshot
+        +execute(action, approved) ExecutionResult
+    }
+    class AgentLoop {
+        +run(task) RunResult
+    }
+    class RunResult {
+        +status str
+        +steps int
+        +blocked_count int
+        +injection_count int
+        +to_dict() dict
+    }
+    class Approver {
+        <<protocol>>
+        +request_approval(request) bool
+    }
+    class DenyApprover
+    class ScriptedApprover
+    class ConsoleApprover {
+        +request_approval(request) bool
+    }
+    class ApprovalRequest {
+        +task str
+        +step int
+        +screenshot_sha256 str
+        +describe(ref) str
+    }
+    class AuditTrail {
+        +append(event) dict
+        +verify() AuditVerification
+    }
+    class Executor {
+        <<protocol>>
+        +capture() Screenshot
+        +screen_text() list
+        +execute(action, approved) StepOutcome
+    }
+    class SimulatedExecutor
+    class AdapterExecutor
+    class EvalReport {
+        +rows list
+        +metrics() dict
+        +to_dict() dict
+    }
+    class ConnectorHelperProvider {
+        +model str
+        +calls int
+        +next_action(task, screenshot, history) ProviderReply
+    }
+    class ApproveAllApprover
+    class SimulatedTask {
+        +task_id str
+        +instruction str
+        +check(desktop) tuple
+    }
+    class SimulatedDesktop {
+        +current str
+        +click(x, y) Element
+        +type_text(text) bool
+        +render_png() bytes
+    }
+    class Screen {
+        +screen_id str
+        +title str
+        +elements list
+    }
+    class Element {
+        +label str
+        +contains(x, y) bool
+        +centre() tuple
+    }
+    VisionProvider <|.. OpenRouterProvider
+    VisionProvider <|.. GeminiProvider
+    VisionProvider <|.. FakeVisionProvider
+    VisionProvider <|.. ConnectorHelperProvider
+    Approver <|.. ApproveAllApprover
+    EvalReport --> AgentLoop
+    EvalReport --> SimulatedTask
+    Brain --> VisionProvider
+    Brain --> HistoryEntry
+    Brain --> Screenshot
+    OpenRouterProvider --> LiveCallBudget
+    GeminiProvider --> LiveCallBudget
+    PyAutoGuiAdapter --> SafetyPolicy
+    PyAutoGuiAdapter --> ScreenSize
+    PyAutoGuiAdapter --> Screenshot
+    SafetyPolicy --> Config
+    SafetyPolicy --> Action
+    SafetyPolicy --> PolicyResult
+    SimulatedDesktop --> Screen
+    Screen --> Element
+    AgentLoop --> Brain
+    AgentLoop --> Executor
+    AgentLoop --> SafetyPolicy
+    AgentLoop --> Approver
+    AgentLoop --> AuditTrail
+    AgentLoop --> RunResult
+    Approver <|.. DenyApprover
+    Approver <|.. ScriptedApprover
+    Approver <|.. ConsoleApprover
+    ConsoleApprover --> ApprovalRequest
+    Executor <|.. SimulatedExecutor
+    Executor <|.. AdapterExecutor
+    SimulatedExecutor --> SimulatedDesktop
+    AdapterExecutor --> PyAutoGuiAdapter
+    SimulatedTask --> SimulatedDesktop

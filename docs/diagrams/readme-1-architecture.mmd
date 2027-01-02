@@ -1,0 +1,41 @@
+flowchart TB
+    subgraph Client["Operator machine"]
+        CLI["Command line, list-tasks, run-task, verify-audit, eval"]
+        EVAL["Evaluation harness, paired metrics, trace report"]
+        LOOP["LangGraph see-think-act loop, observe think policy approval act record"]
+        CAPTURE["Capture, redact, downscale"]
+        BRAIN["Brain, system instruction, history, cache"]
+        POLICY["Safety policy, deny by default"]
+        APPROVAL["Approval gate, per action, non-interactive denies"]
+        INJECTION["Injection scan of visible screen text"]
+        AUDIT[("Audit trail, hash-linked JSONL file")]
+        SIM["Simulated desktop, fictional screens"]
+        ADAPTER["PyAutoGUI adapter, dry run default, primary monitor"]
+    end
+    subgraph Providers["Vision providers, HTTPS, synchronous"]
+        OR["OpenRouter free vision model, default"]
+        GEM["Gemini AI Studio free tier, fallback"]
+        FAKE["Offline fake provider, tests and CI"]
+    end
+    CLI --> LOOP
+    CLI --> EVAL
+    EVAL --> LOOP
+    EVAL -->|"trace report plus simulated screenshot"| AUDIT
+    LOOP --> CAPTURE
+    CAPTURE -->|"downscaled screenshot PNG"| BRAIN
+    LOOP --> INJECTION
+    LOOP --> APPROVAL
+    LOOP -->|"hash-linked records, screenshot hashes"| AUDIT
+    CLI -->|"verify hash chain"| AUDIT
+    BRAIN -->|"task, history, screenshot, HTTPS"| OR
+    BRAIN -->|"task, history, screenshot, HTTPS"| GEM
+    BRAIN -->|"task, history, screenshot"| FAKE
+    OR -->|"one JSON action"| POLICY
+    GEM -->|"one JSON action"| POLICY
+    FAKE -->|"one JSON action"| POLICY
+    POLICY -->|"allow"| SIM
+    POLICY -->|"allow"| ADAPTER
+    APPROVAL -->|"granted for this exact action"| SIM
+    APPROVAL -->|"granted for this exact action"| ADAPTER
+    POLICY -->|"block, fed back into history"| LOOP
+    APPROVAL -->|"denied, fed back into history"| LOOP

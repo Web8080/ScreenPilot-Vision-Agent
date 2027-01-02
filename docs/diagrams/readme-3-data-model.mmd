@@ -1,0 +1,54 @@
+erDiagram
+    AUDIT_RECORDS ||--o| AUDIT_ACTIONS : "step record nests one action"
+    AUDIT_RECORDS {
+        int seq PK "1-based, gaps fail verification"
+        timestamp ts "UTC ISO 8601"
+        string prev_hash "previous record hash, 64 zeros first"
+        string hash "SHA-256 chained"
+        string event "run_start step injection_detected run_end"
+        string run_id
+        string task
+        int step "step and injection events"
+        string screenshot_sha256 "hash only, never the image"
+        string provider
+        string model
+        string executor "run_start only"
+        boolean dry_run "run_start only"
+        string approver
+        int max_steps "run_start only"
+        int wall_clock_seconds "run_start only"
+        json allowed_apps "run_start only"
+        json allowed_domains "run_start only"
+        boolean live
+        boolean cached "step only"
+        string reasoning "step only"
+        string policy_decision "allow approval block"
+        string policy_reason "step only"
+        string approval "not_required granted denied"
+        boolean executed "step only"
+        string result "step only"
+        json injection_findings "pattern and matched text"
+        string note "injection event only"
+        string status "run_end only"
+        string stop_reason "run_end only"
+        int steps "run_end only"
+        int blocked_count "run_end only"
+        int invalid_count "run_end only"
+        int approval_requested_count "run_end only"
+        int approval_granted_count "run_end only"
+        int approval_denied_count "run_end only"
+        int injection_count "run_end only"
+        string error "empty when none"
+    }
+    AUDIT_ACTIONS {
+        string type "click type scroll wait done"
+        int x "normalized 0 to 1000"
+        int y "normalized 0 to 1000"
+        string text
+        int scroll_amount
+        float wait_seconds
+        string target_label
+        string app
+        string domain
+        string reasoning
+    }

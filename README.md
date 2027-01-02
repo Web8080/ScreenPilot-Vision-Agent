@@ -136,6 +136,11 @@ All caps and thresholds live in `src/screenpilot/config.py`.
 
 ### High-Level Design
 
+![ScreenPilot architecture diagram](docs/diagrams/readme-1-architecture.png)
+
+<details>
+<summary>Diagram source</summary>
+
 ```mermaid
 flowchart TB
     subgraph Client["Operator machine"]
@@ -180,9 +185,16 @@ flowchart TB
     APPROVAL -->|"denied, fed back into history"| LOOP
 ```
 
+</details>
+
 Storage is one append-only JSONL audit file, hash-linked, screenshot hashes not screenshots. JSONL over SQLite because the trail is append-only, human inspectable, and verifiable with no server and no schema migration; the trade-off is no indexed queries, which a single-operator trail does not need. Run state is in memory in the LangGraph state. First bottleneck is provider latency and free quota, not local compute. Scaling path is more operators on separate machines, each with its own key and quota, never shared quota evasion.
 
 ### Low-Level Design
+
+![ScreenPilot class diagram diagram](docs/diagrams/readme-2-class-diagram.png)
+
+<details>
+<summary>Diagram source</summary>
 
 ```mermaid
 classDiagram
@@ -364,6 +376,8 @@ classDiagram
     SimulatedTask --> SimulatedDesktop
 ```
 
+</details>
+
 Patterns actually used: evaluation harness scoring by ground-truth state with fake and live reports kept separate, connector-helper adapter so a live key can stay in external secure storage, LangGraph state machine for the see-think-act loop with conditional edges on policy decision and stop status, protocol-based provider, executor and approver abstraction, frozen dataclass config as single source of truth, policy object separating decision from execution, deterministic simulation with ground-truth state, adapter pattern over PyAutoGUI with an injectable backend, shared budget object for live call caps, response cache in the brain, hash chain for tamper-evident audit records.
 
 Design decisions: pinned free model id over the random free router, for repeatable runs. Normalized 0 to 1000 coordinates so display scaling does not break clicks. Policy checked before execution, never after, and again inside each executor so no caller can bypass it. An icon click declares the app it opens, so a desktop allowlist cannot wave the Notes icon through. Blocked and denied actions feed back into history instead of ending the run, bounded by loop and no-progress detection. Rejected: letting the model execute directly, storing screenshots by default, paid providers, SQLite for an append-only trail.
@@ -371,6 +385,11 @@ Design decisions: pinned free model id over the random free router, for repeatab
 ### Data model
 
 The only stored data is the append-only audit trail, one JSON object per line in `screenpilot-audit.jsonl`. There is no database. The erDiagram below is generated from the record fields the loop writes (`run_start`, `step`, `injection_detected`, `run_end`) plus the chain fields `AuditTrail.append` adds. The same schema as DBML is in [docs/audit-schema.dbml](docs/audit-schema.dbml), paste it into dbdiagram.io to view it there, no hosted dbdiagram link is published because creating one needs an account save. Optional fields appear only on the event types noted in the DBML.
+
+![ScreenPilot data model diagram](docs/diagrams/readme-3-data-model.png)
+
+<details>
+<summary>Diagram source</summary>
 
 ```mermaid
 erDiagram
@@ -428,6 +447,8 @@ erDiagram
         string reasoning
     }
 ```
+
+</details>
 
 ## Security and governance
 
